@@ -2,7 +2,7 @@
 import sys,json,contextlib,sqlite3,base64,re
 from pathlib import Path
 HERE=Path(__file__).resolve().parent
-sys.path[:0]=[str(HERE.parent/'sandbox/norwegian'),str(HERE.parent/'tools')]
+sys.path[:0]=[str(HERE),str(HERE.parent/'sandbox/norwegian'),str(HERE.parent/'tools')]
 
 def chunks(text):
     """Bound inference at whitespace; prefer sentence boundaries within each window."""
@@ -32,12 +32,24 @@ def check_document(checker,text):
     return {'text':text,'words':tokens}
 
 def main():
-    if '--speech' in sys.argv:
-        from local_speech import synthesize
+    if '--speech' in sys.argv or '--speech-check' in sys.argv:
+        import os
+        cache=Path(os.environ.get('SKRIVI_CACHE_DIR',''))
+        if (cache/'speech/model.json').is_file():
+            from portable_speech import synthesize
+        else:
+            from local_speech import synthesize
         import winsound
         request=json.loads(sys.stdin.readline())
         response=synthesize(request['text'])
-        winsound.PlaySound(base64.b64decode(response['audio']),winsound.SND_MEMORY)
+        audio=base64.b64decode(response['audio'])
+        if '--speech-check' in sys.argv:
+            import io,wave
+            with wave.open(io.BytesIO(audio)) as wav:
+                assert wav.getnframes()>0
+                print(json.dumps({'ok':True,'voice':response['voice'],'sample_rate':wav.getframerate()}),flush=True)
+        else:
+            winsound.PlaySound(audio,winsound.SND_MEMORY)
         return
     from engine import Checker
     from personal_dictionary import PersonalDictionary

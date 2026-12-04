@@ -11,8 +11,14 @@ from review import Review
 
 VERSION='0.1.0'
 ROOT=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent.parent))
-CACHE=Path(os.environ.get('SKRIVI_CACHE_DIR') or Path(os.environ['LOCALAPPDATA'])/'Skrivi')
-RUNTIME=CACHE/'runtime/norwegian-py312-v1/Scripts/python.exe'
+APP_ROOT=Path(sys.executable).resolve().parent if getattr(sys,'frozen',False) else ROOT
+PORTABLE=(APP_ROOT/'portable.flag').is_file()
+CACHE=APP_ROOT/'data' if PORTABLE else Path(os.environ.get('SKRIVI_CACHE_DIR') or Path(os.environ['LOCALAPPDATA'])/'Skrivi')
+if PORTABLE:
+    CACHE.mkdir(parents=True,exist_ok=True)
+    os.environ['SKRIVI_CACHE_DIR']=str(CACHE)
+    os.environ['PYTHONDONTWRITEBYTECODE']='1'
+RUNTIME=CACHE/'runtime/python/python.exe' if PORTABLE else CACHE/'runtime/norwegian-py312-v1/Scripts/python.exe'
 
 def label(text,role=None):
     w=QLabel(text);w.setWordWrap(True);w.setTextFormat(Qt.TextFormat.PlainText)
@@ -37,7 +43,7 @@ class Rett(QDialog):
     def __init__(self):
         super().__init__();self.setWindowTitle('Skrivi Rett');self.setWindowIcon(icon())
         self.resize(1120,800);self.setMinimumSize(660,570)
-        self.prefs=QSettings('Skrivi','Rett');self.review=None;self.selected=None;self.entries={}
+        self.prefs=QSettings(str(CACHE/'settings.ini'),QSettings.Format.IniFormat) if PORTABLE else QSettings('Skrivi','Rett');self.review=None;self.selected=None;self.entries={}
         self.busy=False;self.request_id=0;self.buffer=b'';self.saved_text='';self.remembering=None
         self.worker=QProcess(self);self.worker.readyReadStandardOutput.connect(self.receive)
         self.worker.readyReadStandardError.connect(lambda:self.worker.readAllStandardError())
@@ -91,7 +97,7 @@ class Rett(QDialog):
         super().resizeEvent(event)
         if hasattr(self,'splitter'):self.adapt_layout()
     def ensure_worker(self):
-        if not RUNTIME.is_file():raise RuntimeError('Den lokale språkmotoren mangler. Denne første prøveversjonen bruker cachen fra sandkassen. Se Innstillinger → Modeller.')
+        if not RUNTIME.is_file():raise RuntimeError('Den lokale språkmotoren mangler. Kopier hele appmappen på nytt. Se Innstillinger → Modeller.' if PORTABLE else 'Den lokale språkmotoren mangler. Denne første prøveversjonen bruker cachen fra sandkassen. Se Innstillinger → Modeller.')
         if self.worker.state()==QProcess.ProcessState.NotRunning:
             env=QProcessEnvironment.systemEnvironment();env.remove('PYTHONPATH');env.remove('PYTHONHOME');env.insert('PYTHONUTF8','1');env.insert('PYTHONIOENCODING','utf-8')
             self.worker.setProcessEnvironment(env);self.worker.start(str(RUNTIME),['-u',str(ROOT/'desktop/worker.py')])
@@ -227,10 +233,10 @@ class Rett(QDialog):
         if not RUNTIME.is_file():self.status.setText('Den lokale språkmotoren mangler.');return
         env=QProcessEnvironment.systemEnvironment();env.remove('PYTHONPATH');env.remove('PYTHONHOME');env.insert('PYTHONUTF8','1');self.speech.setProcessEnvironment(env)
         self.speech.start(str(RUNTIME),[str(ROOT/'desktop/worker.py'),'--speech'])
-        if self.speech.waitForStarted(2000):self.speech.write((json.dumps({'text':text[:600]},ensure_ascii=False)+'\n').encode());self.speech.closeWriteChannel();self.status.setText('Leser med Windows-stemmen…')
+        if self.speech.waitForStarted(2000):self.speech.write((json.dumps({'text':text[:600]},ensure_ascii=False)+'\n').encode());self.speech.closeWriteChannel();self.status.setText('Leser med den portable stemmen…' if PORTABLE else 'Leser med Windows-stemmen…')
     def speech_finished(self,code,*_):
         self.speech.readAllStandardError()
-        self.status.setText('Opplesning ferdig.' if code==0 else 'Opplesning er ikke tilgjengelig. Kontroller at en norsk Windows-stemme er installert.')
+        self.status.setText('Opplesning ferdig.' if code==0 else ('Opplesning er ikke tilgjengelig. Kontroller at hele appmappen er kopiert.' if PORTABLE else 'Opplesning er ikke tilgjengelig. Kontroller at en norsk Windows-stemme er installert.'))
     def settings(self):
         dialog=QDialog(self);dialog.setWindowTitle('Skrivi Rett · Innstillinger');dialog.resize(760,660)
         root=QVBoxLayout(dialog);root.setContentsMargins(24,22,24,18)
@@ -248,7 +254,7 @@ class Rett(QDialog):
         models.addWidget(label('Norsk språkstøtte','pageTitle'))
         for name,path in [('Språkmotor',RUNTIME),('Ordforklaringer',CACHE/'lexical/bokmaal/dictionary.sqlite3'),('Ordformer',CACHE/'lexical/ordbank-20220201/ordbank.sqlite3'),('Grunnformer',CACHE/'lexical/ordbank-20220201/help-baseforms.sqlite3')]:
             models.addWidget(label(name+(': Tilgjengelig' if path.is_file() else ': Mangler')))
-        models.addWidget(label('Nuspell og NorBERT3 Small brukes til stavekontroll og kontekst. Denne lokale prøveversjonen gjenbruker språkressursene fra sandkassen. Ingenting lastes ned automatisk.'))
+        models.addWidget(label('Nuspell og NorBERT3 Small brukes til stavekontroll og kontekst. Språkressursene følger med i appmappen. Ingenting lastes ned automatisk.' if PORTABLE else 'Nuspell og NorBERT3 Small brukes til stavekontroll og kontekst. Denne lokale prøveversjonen gjenbruker språkressursene fra sandkassen. Ingenting lastes ned automatisk.'))
         models.addWidget(label(str(CACHE),'secondary'));models.addWidget(button('Åpne ressursmappen',lambda:QDesktopServices.openUrl(QUrl.fromLocalFile(str(CACHE)))))
         privacy.addWidget(label('Teksten blir på PC-en','pageTitle'));privacy.addWidget(label('Ingen skytjeneste, telemetri eller automatisk teksthistorikk. Teksten finnes i minnet til du lukker vinduet. Lagre tekst skriver bare til filen du velger. Kopier legger teksten på Windows-utklippstavlen.'))
         privacy.addWidget(label('Husk ordet lagrer bare det valgte ordet i din lokale ordliste. Innstillinger og språkressurser bevares når appen oppdateres eller avinstalleres.'))
@@ -286,7 +292,7 @@ def main():
                 window.selected=token['id'];window.decide('melding')
                 assert window.text()=='Jeg skrev en melding til læreren i går.'
                 window.undo();assert window.text()==sample
-                result={'ok':True,'cached_model':True,'definition':True,'exact_replacement_and_undo':True}
+                result={'ok':True,'cached_model':True,'definition':True,'exact_replacement_and_undo':True,'portable':PORTABLE,'cache':str(CACHE),'runtime':str(RUNTIME),'preferences':window.prefs.fileName()}
                 code=0
             except Exception as exc:result={'ok':False,'error':str(exc)};code=1
             output.write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')

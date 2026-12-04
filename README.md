@@ -67,3 +67,6 @@ The first native Windows application is now available as a local installer build
 It follows the Skrivi Snakk/Lytt interface and reuses the existing Norwegian cache.
 See [desktop setup, features and verification](desktop/README.md). The browser
 sandbox remains available separately.
+
+
+Portable local test builds: see [folder-based setup and limitations](docs/PORTABLE.md).
