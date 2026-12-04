@@ -151,3 +151,6 @@ release signing and Store packaging. No new claim about general spelling accurac
 ## Portable folder prototype — 4 December 2026
 
 Isolated branch feat/portable-folder-20261204 implements folder-local resources and preferences. See docs/PORTABLE.md for build provenance and scope. Packaging and relocation verification are in progress; no public release, installed-cache changes or new accuracy claims.
+
+
+Portable local validation passed on 4 December 2026; see docs/PORTABLE.md for exact checks, recorded commits and remaining independent-PC testing. No installed app or user cache was replaced.

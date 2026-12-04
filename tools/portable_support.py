@@ -51,7 +51,24 @@ def copy_tree(source, destination, receipts, ignore=()):
         if path.is_file(): copy_file(path, Path(destination)/relative, receipts)
 
 
+def copy_build_licenses(output):
+    """Retain interpreter and wheel license texts alongside the replaceable libraries."""
+    destination = output / "licenses" / "build-dependencies"
+    destination.mkdir(parents=True, exist_ok=True)
+    python_license = Path(sys.base_prefix) / "LICENSE.txt"
+    if python_license.is_file():
+        shutil.copy2(python_license, destination / "Python-LICENSE.txt")
+    site = Path(sys.prefix) / "Lib" / "site-packages"
+    for metadata in site.glob("*.dist-info"):
+        for source in metadata.rglob("*"):
+            if source.is_file() and any(word in source.name.lower() for word in ("license", "copying", "notice")):
+                target = destination / metadata.name / source.relative_to(metadata)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, target)
+
+
 def seal(root, output, commit, receipts, name):
+    copy_build_licenses(output)
     (output/"portable.flag").write_text("Skrivi portable folder schema 1\n", encoding="utf-8")
     for source, expected in receipts.items():
         if digest(source) != expected: raise RuntimeError("Source changed during packaging: "+source)
