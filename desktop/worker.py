@@ -2,7 +2,7 @@
 import sys,json,contextlib,sqlite3,base64,re
 from pathlib import Path
 HERE=Path(__file__).resolve().parent
-sys.path[:0]=[str(HERE.parent/'sandbox/norwegian'),str(HERE.parent/'tools')]
+sys.path[:0]=[str(HERE),str(HERE.parent/'sandbox/norwegian'),str(HERE.parent/'tools')]
 
 def chunks(text):
     """Bound inference at whitespace; prefer sentence boundaries within each window."""
